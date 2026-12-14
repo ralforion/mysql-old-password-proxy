@@ -6,6 +6,53 @@ why; the commit messages carry the detail and the measurements behind them.
 This project follows [semantic versioning](https://semver.org/). While the major
 version is 0, a minor bump may change flag semantics — each one below says so.
 
+## [0.3.6] — 2026-12-14
+
+Nothing in the proxy itself changed. The binary is rebuilt on Go 1.26.12 for
+two advisories that `govulncheck` reaches through the call graph but that the
+running program never triggers, as in 0.3.5.
+
+### Security
+
+- **Rebuilt on Go 1.26.12.** `govulncheck` reports one advisory in `net/http`
+  on 1.26.10 and a second on 1.26.11. Neither applies:
+
+  - [GO-2026-6859](https://pkg.go.dev/vuln/GO-2026-6859), fixed in 1.26.11:
+    when a body wrapped in `MaxBytesReader` goes over its limit, the HTTP/1
+    server sets `Connection: close` without synchronization. A handler that
+    reads the body while it writes response headers can then crash the server
+    with a runtime panic. Nothing here uses `MaxBytesReader` or
+    `MaxBytesHandler`, and the health handlers never look at the request, let
+    alone read its body. The advisory lists nearly every `net/http` symbol, so
+    `govulncheck` flags any program that runs an HTTP server.
+  - [GO-2026-7052](https://pkg.go.dev/vuln/GO-2026-7052), fixed in 1.26.12: a
+    backend that returns a very large number of trailers costs an
+    `httputil.ReverseProxy` excessive CPU, in the HTTP/2 server's trailer
+    deduplication. This binary does not import `net/http/httputil` and sets no
+    trailers, and its health server speaks HTTP/1 only: it has no TLS, so no
+    ALPN, and it leaves `Protocols` at the default, so it never offers
+    unencrypted HTTP/2. The trace `govulncheck` prints starts at the
+    `fmt.Printf` behind `-version`, because it cannot narrow the interface
+    calls inside `fmt`.
+
+  Dependabot proposed 1.26.11. By the time that merged, 1.26.11 had
+  GO-2026-7052 of its own, so this release goes straight to 1.26.12. Dependabot
+  again bumped only the `Dockerfile`; the image pin and the `go` directive
+  moved together, as in 0.3.4 and 0.3.5.
+
+### Build
+
+- **`docker/login-action` moved to v4.8.0.** It sets the default lifetime of a
+  Docker Hub OIDC token to one hour and updates its dependencies. The release
+  job logs in to Docker Hub with a username and token, which behaves as before.
+- **`actions/setup-go` moved to v7.1.0.** It adds the Go environment as step
+  outputs, accepts Go's own version syntax in `go-version`, and accepts rc and
+  beta versions in `go.mod`. CI and the release job's verify step read the
+  version from `go.mod`, which names a plain release, and both install
+  go1.26.12 as expected.
+
+Both are re-pinned to the commits their tags name.
+
 ## [0.3.5] — 2026-10-27
 
 Nothing in the proxy itself changed. The binary is rebuilt on Go 1.26.10 for
@@ -348,6 +395,8 @@ First release.
 - Published as a single static binary on `scratch`: no shell, no libc, nothing
   else in the image.
 
+[0.3.6]: https://github.com/ralforion/mysql-old-password-proxy/compare/v0.3.5...v0.3.6
+[0.3.5]: https://github.com/ralforion/mysql-old-password-proxy/compare/v0.3.4...v0.3.5
 [0.3.4]: https://github.com/ralforion/mysql-old-password-proxy/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/ralforion/mysql-old-password-proxy/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/ralforion/mysql-old-password-proxy/compare/v0.3.1...v0.3.2
